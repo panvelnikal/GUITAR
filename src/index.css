@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/*
+  AIRBAND AI design tokens.
+  Child-friendly: large type, high contrast, generous touch targets,
+  state communicated by color + icon + text (never color alone).
+*/
+@theme {
+  --font-sans: "Atkinson Hyperlegible", "Nunito", ui-sans-serif, system-ui, sans-serif;
+
+  --color-airband-bg: #0f1220;
+  --color-airband-surface: #1b1f35;
+  --color-airband-surface-raised: #262c4c;
+  --color-airband-primary: #ffb703;
+  --color-airband-primary-ink: #1b1200;
+  --color-airband-accent: #3ddc97;
+  --color-airband-danger: #ff6b6b;
+  --color-airband-warning: #ffd166;
+  --color-airband-text: #f5f6fb;
+  --color-airband-text-muted: #b7bcdb;
+
+  --radius-airband-lg: 1.5rem;
+  --radius-airband-xl: 2rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-airband-bg);
+  color: var(--color-airband-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible focus ring for keyboard navigation (spec section 54). */
+:focus-visible {
+  outline: 3px solid var(--color-airband-accent);
+  outline-offset: 2px;
+}

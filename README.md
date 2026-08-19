@@ -4,6 +4,8 @@ Turn your hand movements into music. Point a camera at your hand, pick guitar or
 
 This build implements the **core user journey** and the **production-quality foundations** (error recovery, performance-conscious architecture, accessibility basics, testing) from the AIRBAND AI specification. It is a real, working app, not a mockup — see "What's implemented" below for exactly what that covers, and "Roadmap" for what's intentionally deferred.
 
+For a line-by-line, evidence-based inventory of exactly what's real vs. missing (checked by reading the code, not from memory), see **[`CORE_AUDIT.md`](./CORE_AUDIT.md)**. Short version: camera → hand → gesture → guitar is real and working (real MediaPipe landmarks, real trajectory-based strum/fist/pinch/open-palm detection, real Tone.js audio). Microphone → singing → musical analysis → AI-inferred guitar accompaniment does not exist yet — zero pitch/key/tempo/harmony code anywhere in the tree. That's the single biggest item in the roadmap below.
+
 ## Quick start
 
 ```bash
@@ -43,7 +45,8 @@ screen or a raw error code.
 - **Synthesized instrument voices, not sample libraries.** Zero audio assets to download means the first sound plays with nothing fetched over the network, and the instrument still works offline.
 - **MediaPipe Tasks Vision (`HandLandmarker`) for hand tracking**, loaded with a dynamic `import()` inside `HandTracker.init()` — the ~150 KB vision bundle is not part of the initial page load; it only downloads once a screen actually starts tracking a hand (spec sections 8–10).
 - **Code-split screens.** `App.tsx` only ships `WelcomeScreen` eagerly; everything past it is `React.lazy`.
-- **Pure, framework-free gesture logic.** `src/vision/strumDetector.ts` takes a stream of `{x, y, z, timestamp}` samples and returns strum events — no DOM, no camera, no React — so it's fully unit-tested (see `strumDetector.test.ts`) without mocking a camera.
+- **Pure, framework-free gesture logic.** `src/vision/strumDetector.ts` (trajectory: velocity + cooldown, for strum up/down) and `src/vision/poseClassifier.ts` (geometry: finger-curl and thumb/index distance, for fist/open-palm/pinch) take real landmark data — no DOM, no camera, no React — so both are fully unit-tested without mocking a camera. `src/vision/gestureEngine.ts` unifies them into one typed `GestureEvent` stream per hand (left and right tracked independently).
+- **A real developer debug page** at `/?debug=1` (`src/screens/DebugScreen.tsx`): live camera/mic/hand/gesture/FPS state, and every field with no real implementation behind it (pitch, key, BPM, inferred chord) renders the literal text "Not implemented" instead of a fabricated number.
 - **Every device/permission failure goes through one translator** (`src/lib/deviceErrors.ts`) that turns a raw `DOMException` into a title, a plain-language message, and named recovery actions, consumed by one shared `<RecoverablePrompt>` component.
 - **`<ErrorBoundary subsystem="...">` wraps camera/hand-tracking regions**, so a crash in that subsystem shows "Hand tracking stopped. [Restart Hand Tracking]" instead of taking down the app (spec section 57).
 - **State communicated by icon + text + color together** (`<StatusBadge>`), never color alone (spec section 41).
@@ -71,7 +74,7 @@ Mapped to the spec's section numbers:
 - **Structured client-side logging** (56): `src/lib/errorLog.ts` — component, severity, timestamp, safe context only; never raw audio/video.
 - **Crash recovery per subsystem** (57): `<ErrorBoundary>` around the camera/hand-tracking region.
 - **Feature flags** (58): `src/lib/featureFlags.ts`, all off, for the four experimental systems the spec names.
-- **Testing** (52–53, 59): 19 unit tests (chord library, help search, strum-gesture logic) plus 3 Playwright end-to-end tests that drive a real production build with a synthetic camera/microphone through the full onboarding journey. Typecheck, lint, unit tests, build, and e2e all pass — see `npm run` scripts above.
+- **Testing** (52–53, 59): 30 unit tests (chord library, help search, strum/pose/gesture-engine logic) plus 5 Playwright end-to-end tests that drive a real production build with a synthetic camera/microphone — through the full onboarding journey, and through the debug page, including an assertion that every not-yet-implemented field says so rather than showing a fake value. Typecheck, lint, unit tests, build, and e2e all pass — see `npm run` scripts above.
 
 ## Roadmap (explicitly not in this build)
 

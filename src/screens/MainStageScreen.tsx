@@ -17,12 +17,13 @@ export function MainStageScreen() {
   const performanceMode = useAppStore((state) => state.performanceMode);
   const setPerformanceMode = useAppStore((state) => state.setPerformanceMode);
   const setOnboardingStage = useAppStore((state) => state.setOnboardingStage);
-  const recordStrum = useAppStore((state) => state.recordStrum);
+  const recordGesture = useAppStore((state) => state.recordGesture);
   const unlockAchievement = useAppStore((state) => state.unlockAchievement);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [chordIndex, setChordIndex] = useState(0);
+  const [muted, setMuted] = useState(false);
   const engineRef = useRef<AudioEngine | null>(null);
   const loopsCompletedRef = useRef(0);
 
@@ -37,26 +38,48 @@ export function MainStageScreen() {
     videoRef,
     active: isPlaying && cameraStatus === 'ready',
     quality: performanceMode,
-    onStrum: (event) => {
+    onGesture: (event) => {
       if (!instrument || progression.length === 0) return;
-      recordStrum(event);
-      unlockAchievement('first-chord');
-      const chord = progression[chordIndex];
-      engineRef.current?.strum(chord, event.direction);
+      recordGesture(event);
 
-      setChordIndex((index) => {
-        const next = (index + 1) % progression.length;
-        if (next === 0) {
-          loopsCompletedRef.current += 1;
-          unlockAchievement(instrument === 'ukulele' ? 'first-ukulele-song' : 'first-song');
+      switch (event.gesture) {
+        case 'strum_down':
+        case 'strum_up': {
+          if (muted) return; // a closed fist mutes: strums are ignored until an open palm releases it
+          unlockAchievement('first-chord');
+          const chord = progression[chordIndex];
+          engineRef.current?.strum(chord, event.gesture === 'strum_down' ? 'down' : 'up');
+          setChordIndex((index) => {
+            const next = (index + 1) % progression.length;
+            if (next === 0) {
+              loopsCompletedRef.current += 1;
+              unlockAchievement(instrument === 'ukulele' ? 'first-ukulele-song' : 'first-song');
+            }
+            return next;
+          });
+          break;
         }
-        return next;
-      });
+        case 'fist':
+          setMuted(true);
+          engineRef.current?.mute();
+          break;
+        case 'open_palm':
+          setMuted(false);
+          break;
+        case 'pinch':
+          // Configured interaction (spec Phase 6/25): pinch manually advances to the next
+          // chord without strumming, for practicing a chord change on its own.
+          setChordIndex((index) => (index + 1) % progression.length);
+          break;
+      }
     },
   });
 
   useEffect(() => {
-    if (!isPlaying) engineRef.current?.mute();
+    if (!isPlaying) {
+      engineRef.current?.mute();
+      setMuted(false);
+    }
   }, [isPlaying]);
 
   const handleStart = async () => {
@@ -97,6 +120,7 @@ export function MainStageScreen() {
         <div className="flex flex-wrap items-center justify-center gap-4">
           <StatusBadge status={cameraStatus} label={`Camera: ${cameraStatus === 'ready' ? 'ready' : cameraStatus}`} />
           <StatusBadge status={handStatus} label={handVisible ? 'Hand: visible' : 'Hand: not visible'} />
+          <StatusBadge status={muted ? 'warning' : 'ready'} label={muted ? 'Muted (fist)' : 'Sound: on'} />
         </div>
       )}
 
@@ -132,6 +156,9 @@ export function MainStageScreen() {
         <>
           <p className="text-airband-text-muted">
             Strum down to play <strong>{currentChord?.symbol}</strong>.
+          </p>
+          <p className="text-sm text-airband-text-muted">
+            ✊ Fist to mute &middot; 🖐 Open palm to resume &middot; 🤏 Pinch to skip to the next chord
           </p>
           <SecondaryButton onClick={handleStop}>■ Stop</SecondaryButton>
         </>

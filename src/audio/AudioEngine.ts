@@ -31,10 +31,29 @@ class AudioEngine {
   private voice: Tone.PolySynth | null = null;
   private instrument: Instrument | null = null;
   private limiter: Tone.Limiter | null = null;
+  private lastStrumAtMs: number | null = null;
 
   /** True once the browser AudioContext is actually running (spec section 19). */
   get isRunning(): boolean {
     return Tone.getContext().state === 'running';
+  }
+
+  /** ms timestamp (performance.now() clock) of the most recent strum(), or null before the first one. */
+  get lastStrumAt(): number | null {
+    return this.lastStrumAtMs;
+  }
+
+  /**
+   * Real latency figures reported by the browser's own AudioContext — not a
+   * measured round-trip, but not fabricated either. `outputLatency` isn't
+   * implemented in every browser; null means "not reported here," never 0.
+   */
+  get latencyMs(): { base: number | null; output: number | null } {
+    const ctx = Tone.getContext().rawContext as AudioContext;
+    return {
+      base: typeof ctx.baseLatency === 'number' ? Math.round(ctx.baseLatency * 1000) : null,
+      output: typeof ctx.outputLatency === 'number' ? Math.round(ctx.outputLatency * 1000) : null,
+    };
   }
 
   /** Must be called from a user gesture (tap/click) to satisfy autoplay policies. */
@@ -67,6 +86,7 @@ class AudioEngine {
     order.forEach((note, index) => {
       this.voice!.triggerAttackRelease(note, '2n', now + index * STRUM_STAGGER_SECONDS);
     });
+    this.lastStrumAtMs = performance.now();
   }
 
   /** Palm-mute style stop: releases all currently sounding notes quickly. */

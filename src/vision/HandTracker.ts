@@ -1,5 +1,5 @@
 import type { HandLandmarker, HandLandmarkerResult } from '@mediapipe/tasks-vision';
-import type { HandPoint } from '../types';
+import type { HandSide, TrackedHand } from '../types';
 import { logEvent } from '../lib/errorLog';
 
 // Hand tracking runs its own requestAnimationFrame loop and reports
@@ -26,18 +26,23 @@ const TARGET_FPS: Record<ProcessingQuality, number> = {
 };
 
 export interface HandFrame {
-  /** One entry per detected hand; each hand is its 21 landmark points. */
-  hands: HandPoint[][];
+  /** One entry per detected hand, including handedness. */
+  hands: TrackedHand[];
   timestampMs: number;
+  /** Rolling average of actually-processed frames per second (not the display refresh rate). */
+  fps: number;
 }
 
 export type HandFrameCallback = (frame: HandFrame) => void;
+
+const FPS_SMOOTHING = 0.9;
 
 export class HandTracker {
   private landmarker: HandLandmarker | null = null;
   private rafId: number | null = null;
   private lastProcessedAt = 0;
   private quality: ProcessingQuality = 'auto';
+  private fps = 0;
 
   async init(quality: ProcessingQuality = 'auto'): Promise<void> {
     this.quality = quality;
@@ -47,7 +52,7 @@ export class HandTracker {
       this.landmarker = await HandLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
         runningMode: 'VIDEO',
-        numHands: 1,
+        numHands: 2,
       });
       logEvent('HandTracker', 'info', 'Hand landmarker ready');
     } catch (error) {
@@ -72,7 +77,12 @@ export class HandTracker {
       if (now - this.lastProcessedAt < targetIntervalMs) return;
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
 
+      if (this.lastProcessedAt > 0) {
+        const instantFps = 1000 / (now - this.lastProcessedAt);
+        this.fps = this.fps === 0 ? instantFps : this.fps * FPS_SMOOTHING + instantFps * (1 - FPS_SMOOTHING);
+      }
       this.lastProcessedAt = now;
+
       let result: HandLandmarkerResult;
       try {
         result = this.landmarker!.detectForVideo(video, now);
@@ -84,8 +94,19 @@ export class HandTracker {
       }
 
       onFrame({
-        hands: result.landmarks.map((hand) => hand.map((point) => ({ x: point.x, y: point.y, z: point.z }))),
+        hands: result.landmarks.map((hand, i) => {
+          const points = hand.map((point) => ({ x: point.x, y: point.y, z: point.z }));
+          const category = result.handedness[i]?.[0];
+          // MediaPipe's handedness assumes a mirrored (selfie-style) input frame. Our raw video
+          // buffer is NOT flipped at the pixel level (only the on-screen <video> preview is
+          // mirrored via CSS), so per MediaPipe's own guidance we swap the label here to get the
+          // hand the user actually perceives as their left/right while looking at the mirrored
+          // preview. Getting this backwards is a real, silent bug — see CORE_AUDIT.md.
+          const side: HandSide = category?.categoryName === 'Left' ? 'right' : 'left';
+          return { points, side, handednessConfidence: category?.score ?? 0 } satisfies TrackedHand;
+        }),
         timestampMs: now,
+        fps: Math.round(this.fps),
       });
     };
 

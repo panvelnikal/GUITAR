@@ -19,7 +19,7 @@ export function GestureTutorialScreen() {
   const setOnboardingStage = useAppStore((state) => state.setOnboardingStage);
   const setHandTrackingStatus = useAppStore((state) => state.setHandTrackingStatus);
   const setAudioStatus = useAppStore((state) => state.setAudioStatus);
-  const recordStrum = useAppStore((state) => state.recordStrum);
+  const recordGesture = useAppStore((state) => state.recordGesture);
   const unlockAchievement = useAppStore((state) => state.unlockAchievement);
 
   const [audioReady, setAudioReady] = useState(false);
@@ -35,12 +35,13 @@ export function GestureTutorialScreen() {
     videoRef,
     active: audioReady && cameraStatus === 'ready',
     quality: performanceMode,
-    onStrum: (event) => {
+    onGesture: (event) => {
       if (justStrummed || !instrument) return;
+      if (event.gesture !== 'strum_down' && event.gesture !== 'strum_up') return;
       setJustStrummed(true);
-      recordStrum(event);
+      recordGesture(event);
       unlockAchievement('first-strum');
-      engineRef.current?.strum(getFirstChord(instrument), event.direction);
+      engineRef.current?.strum(getFirstChord(instrument), event.gesture === 'strum_down' ? 'down' : 'up');
       window.setTimeout(() => setOnboardingStage('celebration'), ADVANCE_DELAY_MS);
     },
   });

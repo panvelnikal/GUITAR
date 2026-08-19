@@ -19,6 +19,9 @@ const GestureTutorialScreen = lazy(() =>
 );
 const CelebrationScreen = lazy(() => import('./screens/CelebrationScreen').then((m) => ({ default: m.CelebrationScreen })));
 const MainStageScreen = lazy(() => import('./screens/MainStageScreen').then((m) => ({ default: m.MainStageScreen })));
+const DebugScreen = lazy(() => import('./screens/DebugScreen').then((m) => ({ default: m.DebugScreen })));
+
+const isDebugRoute = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
 
 const SCREENS: Record<OnboardingStage, React.ComponentType> = {
   welcome: WelcomeScreen,
@@ -32,7 +35,7 @@ const SCREENS: Record<OnboardingStage, React.ComponentType> = {
 
 function App() {
   const onboardingStage = useAppStore((state) => state.onboardingStage);
-  const Screen = SCREENS[onboardingStage];
+  const Screen = isDebugRoute ? DebugScreen : SCREENS[onboardingStage];
 
   return (
     <ErrorBoundary subsystem="AIRBAND">

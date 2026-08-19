@@ -6,6 +6,12 @@ the file it's about. Grepped the whole `src/` tree for `Math.random`,
 `fake`/`mock`/`placeholder`/`hardcoded`, and for any pitch/singer/harmony/
 melody/tempo/vocal code, to catch anything simulated. Results inline below.
 
+**Update, same session:** the Test-A gaps this audit originally listed
+(handedness/confidence/FPS discarded, no FIST/PINCH/OPEN_PALM, no debug
+page) are now fixed — see "Test A hardening — done" below. Test B
+(microphone → singing → musical analysis → AI guitar) is unchanged: still
+0% built, by far the larger remaining effort.
+
 ## Bottom line
 
 - **Test A (camera → hand → gesture → guitar): real, and mostly working.** Real
@@ -49,15 +55,18 @@ melody/tempo/vocal code, to catch anything simulated. Results inline below.
 
 | File | Status | Notes |
 |---|---|---|
-| `src/vision/HandTracker.ts` | **WORKING, but narrower than spec'd** | Real `@mediapipe/tasks-vision` `HandLandmarker`, `runningMode: 'VIDEO'`, GPU delegate, real `detectForVideo()` calls against real video frames in its own rAF loop (not React-driven). Returns real 21-point landmark arrays. **Gaps**: `numHands: 1` (hardcoded — no simultaneous left+right), and `result.handedness` (confidence-scored left/right, present in the MediaPipe output) is read from the SDK but **discarded** — never surfaced. No FPS counter. Depends on `jsdelivr` (WASM) + `storage.googleapis.com` (model) at runtime — real CDNs, not fake, but a live network dependency with no offline fallback yet. |
-| `src/vision/useHandTracking.ts` | **WORKING** | Bridges the tracker into React via refs only (not per-frame state, so no re-render storm), draws the live skeleton onto a `<canvas>` overlay every frame, feeds the tracked point into the strum detector. `handVisible` boolean is edge-triggered and real. |
-| Debug/acceptance-test page (Phase 5/30) | **DOES NOT EXIST** | Grepped for "debug" — zero matches anywhere in `src/`. There is no page showing live landmark count, per-hand confidence, or FPS. This is a real, concrete gap against your spec, not a naming issue. |
+| `src/vision/HandTracker.ts` | **WORKING** | Real `@mediapipe/tasks-vision` `HandLandmarker`, `runningMode: 'VIDEO'`, GPU delegate, real `detectForVideo()` calls against real video frames in its own rAF loop (not React-driven). Returns real 21-point landmark arrays for **up to two hands** (`numHands: 2`, was 1). `result.handedness` is now read and surfaced per hand as `{side, handednessConfidence}`, with a mirror correction applied (see the long comment in the file — our raw video buffer isn't flipped, MediaPipe assumes it is, so the raw Left/Right label is swapped to match what the user actually perceives in the mirrored preview). A real rolling-average FPS counter is computed from actual inter-frame timestamps. Still depends on `jsdelivr` (WASM) + `storage.googleapis.com` (model) at runtime — real CDNs, not fake, but still a live network dependency with no offline fallback (unchanged from before). |
+| `src/vision/useHandTracking.ts` | **WORKING** | Bridges the tracker into React via refs only (not per-frame state, so no re-render storm), draws the live skeleton for every tracked hand onto a `<canvas>` overlay (labeled by side), runs frames through `GestureEngine`, and exposes a `debugRef` with live FPS/hand/gesture data for the debug page to poll — deliberately a ref, not state, so polling it doesn't itself cause a per-frame re-render. `handVisible` is still edge-triggered and real. |
+| `src/screens/DebugScreen.tsx` (Phase 5/30) | **WORKING** | Real developer page at `/?debug=1`: live camera/mic status, per-hand side+confidence+landmark-count, live FPS, last gesture+confidence+velocity, and real audio-engine wiring (an "Unlock audio" button loads a real Tone.js voice and wires real gestures to a real `strum()`/`mute()` call on a fixed test chord, so this page alone can run Demo 1/2 from Phase 38). Every field with no real backing system — vocal activity, pitch, key, BPM, inferred/next chord — renders the literal text "Not implemented," not a number. Covered by 2 Playwright tests that assert those exact strings and that the camera/mic reach CONNECTED against a synthetic device. |
 
 ### Gesture engine
 
 | File | Status | Notes |
 |---|---|---|
-| `src/vision/strumDetector.ts` | **WORKING for what it does; vocabulary is incomplete** | Pure, unit-tested (7 tests) trajectory logic: real `dy/dt` velocity from consecutive real landmark samples, velocity threshold, cooldown (hysteresis against double-fire), and a max-sample-gap check that rejects motion computed across a tracking dropout — this is legitimate trajectory-based detection, not "hand is low" or "hand exists." Confidence is computed from velocity magnitude and returned on the event. **Gaps against Phase 6**: only `STRUM_DOWN`/`STRUM_UP` exist. `MUTE`, `PINCH`, `OPEN_PALM`, `FIST` are **not implemented** — no code path recognizes a closed fist or a pinch at all. No `hand: "LEFT"/"RIGHT"` field (see HandTracker gap above — the data isn't even read yet). No independent confidence *threshold gate*; confidence is reported but every over-threshold event fires regardless of computed confidence value. |
+| `src/vision/strumDetector.ts` | **WORKING** | Pure, unit-tested (7 tests) trajectory logic: real `dy/dt` velocity from consecutive real landmark samples, velocity threshold, cooldown (hysteresis against double-fire), and a max-sample-gap check that rejects motion computed across a tracking dropout. Now also returns the raw `velocity` value (previously only a derived confidence), used by `GestureEngine`. |
+| `src/vision/poseClassifier.ts` | **NEW — WORKING** | A real geometric classifier (not a trained model, and it doesn't claim to be one) over real landmark positions: finger-curl ratios (fingertip-to-palm vs. knuckle-to-palm distance, normalized by hand scale so it works at any distance/rotation) for FIST and OPEN_PALM, thumb-to-index distance for PINCH. 6 unit tests, including one that checks a tighter fist scores higher confidence than a loose one. |
+| `src/vision/gestureEngine.ts` | **NEW — WORKING** | Unifies the trajectory detector and the pose classifier into the single typed `GestureEvent` shape (`{gesture, hand, confidence, velocity, timestamp}`) your spec asks for. Tracks left and right hands independently (a `StrumDetector` + pose-debounce state per side), so e.g. the right hand can strum while the left hand fists in the same frame. Pose gestures are edge-triggered with a 250ms cooldown so holding a fist doesn't fire MUTE every frame. A hand leaving the frame resets its state so its reappearance can't compute a false strum across the gap. 5 unit tests. |
+| Wired into the app | **WORKING** | `MainStageScreen`: FIST mutes (real `AudioEngine.mute()` + a `muted` flag that suppresses further strums until released), OPEN_PALM un-mutes, PINCH manually advances the practice chord. `GestureTutorialScreen`: unchanged behavior, now reads `strum_down`/`strum_up` off the unified event stream. |
 
 ### Audio
 
@@ -89,12 +98,13 @@ melody/tempo/vocal code, to catch anything simulated. Results inline below.
 ## What this means against your 38 phases
 
 - **Phases 2–9 (camera, camera UI, hand tracking, strum detection, audio
-  engine, basic guitar): mostly done, for real.** The honest remaining work
-  before Test A fully passes: expose handedness + confidence + FPS, add
-  FIST/PINCH/OPEN_PALM/MUTE gesture recognition, build the Phase 5/30
-  debug page. This is finishing work, not a rebuild — the trajectory
-  detector, the real camera pipeline, and the real audio engine underneath
-  it don't need to be thrown out.
+  engine, basic guitar): done.** Handedness/confidence/FPS are now real and
+  surfaced, FIST/PINCH/OPEN_PALM are real geometric gestures wired to real
+  audio actions, and the Phase 5/30 debug page exists and is tested. The
+  one remaining Phase-3 item (camera-selection UI, disable-camera button,
+  resolution/camera-name readout on the main camera preview component
+  itself, as opposed to the debug page) is cosmetic, not functional, and
+  I'm not treating it as blocking.
 - **Phases 10–28 (microphone → pitch → key → tempo → melody → harmony →
   singer-follower → realtime director): 0% built.** This is a large,
   legitimately hard, from-scratch build — real-time pitch tracking, musical
@@ -112,10 +122,13 @@ I can verify, from this sandbox, right now:
   confirmed above by reading the code.
 - That the app doesn't crash and the real permission/loading code paths
   execute, using Playwright + Chromium's synthetic fake camera/microphone
-  device.
-- Unit-level correctness of pure logic (strum trajectory math, future pitch/
-  key/tempo math) with real signals I construct (synthetic sine waves for
-  pitch, synthetic landmark trajectories for gestures).
+  device — now including the debug page (`e2e/debug-page.spec.ts`), which
+  also asserts every not-implemented field renders that literal text and
+  never a fabricated number.
+- Unit-level correctness of pure logic (strum trajectory math, pose
+  geometry, the combined gesture engine, and future pitch/key/tempo math)
+  with real signals I construct (synthetic landmark trajectories and hand
+  shapes now; synthetic sine waves for pitch next).
 
 I cannot verify, from this sandbox:
 - That a real human hand, under real lighting, on your real webcam,

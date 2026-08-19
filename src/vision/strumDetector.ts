@@ -57,7 +57,7 @@ export class StrumDetector {
     const direction: StrumDirection = velocityY > 0 ? 'down' : 'up';
     const confidence = clamp01(Math.abs(velocityY) / (this.options.velocityThreshold * 2));
 
-    return { direction, confidence, timestamp: timestampMs };
+    return { direction, confidence, velocity: Math.abs(velocityY), timestamp: timestampMs };
   }
 
   reset(): void {

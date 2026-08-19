@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import type { Instrument, OnboardingStage, PerformanceMode, ReadinessStatus, StrumEvent, UxMode } from '../types';
+import type { GestureEvent, Instrument, OnboardingStage, PerformanceMode, ReadinessStatus, UxMode } from '../types';
 
 // IMPORTANT (spec section 11): this store only holds discrete, human-scale
-// state (onboarding stage, readiness flags, the occasional strum event).
+// state (onboarding stage, readiness flags, the occasional gesture event).
 // Per-frame camera/hand-landmark data must never be written here — that
 // lives in refs inside the vision layer, or every camera frame would
 // trigger a full React re-render. See src/vision/HandTracker.ts.
@@ -25,7 +25,7 @@ interface AppState {
   handTrackingStatus: ReadinessStatus;
   audioStatus: ReadinessStatus;
 
-  lastStrum: StrumEvent | null;
+  lastGesture: GestureEvent | null;
   achievements: Record<Achievement, boolean>;
 
   helpTopicId: string | null;
@@ -40,7 +40,7 @@ interface AppState {
   setHandTrackingStatus: (status: ReadinessStatus) => void;
   setAudioStatus: (status: ReadinessStatus) => void;
 
-  recordStrum: (event: StrumEvent) => void;
+  recordGesture: (event: GestureEvent) => void;
   unlockAchievement: (achievement: Achievement) => void;
 
   openHelp: (topicId?: string) => void;
@@ -66,7 +66,7 @@ const initialState = {
   micStatus: 'idle' as ReadinessStatus,
   handTrackingStatus: 'idle' as ReadinessStatus,
   audioStatus: 'idle' as ReadinessStatus,
-  lastStrum: null as StrumEvent | null,
+  lastGesture: null as GestureEvent | null,
   achievements: initialAchievements,
   helpTopicId: null as string | null,
 };
@@ -84,7 +84,7 @@ export const useAppStore = create<AppState>((set) => ({
   setHandTrackingStatus: (handTrackingStatus) => set({ handTrackingStatus }),
   setAudioStatus: (audioStatus) => set({ audioStatus }),
 
-  recordStrum: (lastStrum) => set({ lastStrum }),
+  recordGesture: (lastGesture) => set({ lastGesture }),
   unlockAchievement: (achievement) =>
     set((state) => ({ achievements: { ...state.achievements, [achievement]: true } })),
 

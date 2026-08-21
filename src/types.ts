@@ -18,7 +18,8 @@ export type OnboardingStage =
   | 'instrument-select'
   | 'gesture-tutorial'
   | 'celebration'
-  | 'main-stage';
+  | 'main-stage'
+  | 'loop-player';
 
 export interface ChordShape {
   /** Display name, e.g. "C Major". */

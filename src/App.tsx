@@ -19,6 +19,7 @@ const GestureTutorialScreen = lazy(() =>
 );
 const CelebrationScreen = lazy(() => import('./screens/CelebrationScreen').then((m) => ({ default: m.CelebrationScreen })));
 const MainStageScreen = lazy(() => import('./screens/MainStageScreen').then((m) => ({ default: m.MainStageScreen })));
+const LoopPlayerScreen = lazy(() => import('./screens/LoopPlayerScreen').then((m) => ({ default: m.LoopPlayerScreen })));
 
 const SCREENS: Record<OnboardingStage, React.ComponentType> = {
   welcome: WelcomeScreen,
@@ -28,6 +29,7 @@ const SCREENS: Record<OnboardingStage, React.ComponentType> = {
   'gesture-tutorial': GestureTutorialScreen,
   celebration: CelebrationScreen,
   'main-stage': MainStageScreen,
+  'loop-player': LoopPlayerScreen,
 };
 
 function App() {

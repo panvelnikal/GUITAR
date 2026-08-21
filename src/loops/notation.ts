@@ -50,7 +50,7 @@ import type {
   TimeSignature,
 } from './types';
 
-function numeratorOf(timeSignature: TimeSignature): number {
+export function numeratorOf(timeSignature: TimeSignature): number {
   return Number(timeSignature.split('/')[0]);
 }
 

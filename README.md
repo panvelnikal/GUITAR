@@ -73,16 +73,24 @@ Mapped to the spec's section numbers:
 - **Feature flags** (58): `src/lib/featureFlags.ts`, all off, for the four experimental systems the spec names.
 - **Testing** (52–53, 59): 19 unit tests (chord library, help search, strum-gesture logic) plus 3 Playwright end-to-end tests that drive a real production build with a synthetic camera/microphone through the full onboarding journey. Typecheck, lint, unit tests, build, and e2e all pass — see `npm run` scripts above.
 
-## ACOUSTIC_GUITAR_LOOP_LIBRARY
+## ACOUSTIC_GUITAR_LOOP_LIBRARY — a playable loop player, not a catalog
 
-`src/loops/` is AIRBAND's master acoustic-guitar performance vocabulary: 222 original, chord-agnostic rhythm/technique patterns (strumming, fingerstyle, arpeggio, bass+chord, muted/percussive, syncopated) spanning 4/4, 3/4, 6/8, and 12/8, plus dedicated families for song sections, transitions, fills, and turnarounds. It's the foundation the real-time singer-mode pipeline (see Roadmap below) will call into once it exists — the loop-selection and gesture-integration *logic* is built now, ahead of the DSP that will drive it live.
+`src/loops/` + `src/audio/` + the **Loop Library** screen (reachable from Welcome or Main Stage → "Open Loop Library") together form a real, playable instrument: 222 original, chord-agnostic rhythm/technique patterns (strumming, fingerstyle, arpeggio, bass+chord, muted/percussive, syncopated) spanning 4/4, 3/4, 6/8, and 12/8, every one of them actually audible, tempo-adjustable, and playable over any chord — not a static description of what it *would* sound like.
 
-- **Text notation for humans, structured events for software** (spec section 9): every loop's `notation` (and `fingers`/`strings` for fingerstyle) is compiled at data-definition time into precisely-timed `PatternEvent[]` — see the notation guide at the top of `src/loops/notation.ts`. An invalid or mismatched pattern throws immediately, so bad data fails a test rather than failing silently during a performance.
-- **Loops are chord-agnostic** (spec section 31): a pattern says *when* to play; `resolveBassString()` in `notation.ts` resolves *which* open string a bass note is from the current chord's root, and arpeggio string numbers (6=low E..1=high E) are meant to be mapped to real pitches by the chord-voicing system at render time.
-- **`src/loops/selector.ts`** implements `LoopSelector` (ranked candidate scoring against tempo/section/energy/vocal-density/genre/instrument/difficulty), vocal-density-aware density rules (spec section 27), beginner/advanced mode filters, boundary-aware switch-point calculation (never mid-beat), a crossfade-duration recommendation, seeded/deterministic humanization, and the gesture → performance-action mapping for Hybrid mode.
-- **`src/loops/index.ts`** exports the aggregated `ACOUSTIC_GUITAR_LOOP_LIBRARY` array plus `getLoopById`/`getLoopsByCategory`/`getLoopsByFamily`/`searchLoops` lookup helpers (spec section 48).
-- **504 unit tests** (`src/loops/*.test.ts`) validate every loop's metadata ranges/enums, every compiled event, library size and category/meter/technique coverage, absence of meaningless duplicates, and the selector/notation logic itself.
-- Not yet built: an audio-preview UI (spec section 47) and the live SingerAnalyzer/HarmonyEngine/ArrangementEngine pipeline that would call `selectLoops()` from a real microphone signal — see Roadmap.
+**Data → sound pipeline** (spec section 3/42): `GuitarLoop.events` (compiled `PatternEvent[]`, see `notation.ts`) → `src/loops/voicing.ts` resolves the active chord symbol to real per-string notes in standard tuning (hand-picked open shapes for the common chords, algorithmic E-/A-shape barre templates for the rest — 30 chords in the selector, all validated) → `src/audio/eventRendering.ts` turns one event + one voicing into "strum these notes" / "pluck this note" / "muted percussive hit" (pure functions, fully unit-tested) → `src/audio/LoopPlayer.ts` schedules every event as **ticks** on `Tone.Transport`/`Tone.Part` (`src/audio/scheduling.ts`) so tempo changes are tempo-elastic with zero pitch shift and zero rescheduling, never `setTimeout` → `src/audio/AudioEngine.ts`'s synthesized guitar voice, noise voice (mutes), and click voice (metronome) actually hit the Web Audio graph.
+
+**What's really playable:**
+- Play / pause / stop / restart / next / previous / loop on-off / seek (draggable timeline with musical subdivisions) / volume / mute.
+- BPM slider (30–240) and speed presets (0.5x–2x) that change real playback tempo, not a UI timer.
+- A 30-chord selector (C through B, sharps, minors, 7ths) plus a chord-progression builder (add/remove/reorder/clear) that advances one chord per bar while playing — the same loop, rendered over whatever chord is active, boundary-aligned so a chord/loop change never lands mid-strum (spec sections 35/40).
+- Metronome (on/off, accented downbeat) and 0/1/2-bar count-in, sample-accurately synced to the same Transport.
+- A strum visualizer (highlights the live event) and a small animated virtual-guitar-strings SVG, both driven by the actual scheduled events, not a canned animation.
+- Library browser with search/filters/category "Play All"/shuffle, a queue, ⭐ favorites, recently-played, and named playlists — favorites/recents/playlists/volume/loop-mode persist locally (`localStorage` via zustand `persist`).
+- A non-drag-and-drop **arrangement builder**: pick a loop + chord per song section (intro/verse/pre-chorus/chorus/bridge/outro) and play the whole arrangement in order.
+- **Learn mode**: slow-speed playback (0.5x → 1x) with the pattern, chord diagram, and strum visualizer, plus **Practice with camera**, which reuses the existing `HandTracker`/`StrumDetector` to score your real strums against the loop's expected direction sequence (timing/direction/consistency, all computed from actual captured gesture timestamps).
+- **Export**: bounces the current loop/progression through `Tone.Offline` and downloads a real 16-bit PCM WAV — the app's own synthesized audio, not a bundled recording.
+- **Just Sing**: opens the microphone and runs a real `Tone.Meter` RMS analysis of your singing volume/energy, feeding it into `selectLoops()` (spec sections 38–40) to automatically pick and boundary-aligned-switch loops live as you get quieter or busier. This is honestly scoped — it's real energy-driven selection, **not** full pitch/key/melody detection; that stays the bigger DSP project below.
+- **504 unit tests** for the pure logic (`src/loops/*.test.ts`, `src/audio/*.test.ts`) — every loop's metadata/compiled events, the chord-voicing engine against known-correct guitar shapes, tick-accurate scheduling math, event→sound rendering, and the player-store logic (queue/favorites/playlists/progression/play-all ordering) — plus `scripts/verify-loop-player.mjs`, a Playwright script that drives a real Chromium instance against the real dev server, intercepts actual Web Audio parameter automation, and confirms 20 different loops each produce hundreds of real, live synthesis events, that chord/BPM/next/previous all measurably change what's playing, with zero page errors.
 
 ## Roadmap (explicitly not in this build)
 
@@ -90,7 +98,9 @@ This is a from-scratch first build of a specification describing a full AI music
 
 - **Guided Mode and Expert Mode** (22–23): only Beginner Mode's screens exist; the `uxMode` field and chord/settings data model are already shaped to support them.
 - **The full AIRBAND GUIDE** (25–30, 34, 48): 20-section interactive learning center, interactive guitar-parts diagram, interactive fretboard, string-by-string audio guide, chord-transition trainer, full strumming-pattern trainer with gesture grading. `src/content/help.ts` is the seed to build this content into.
-- **Real-time singer mode** (37–39): pitch/key detection from the microphone and automatic chord-following accompaniment. This is a substantial DSP feature (pitch tracking, key estimation, harmonic inference) that needs its own design pass; `featureFlags.REALTIME_HARMONY_EXPERIMENTAL` is reserved for it. The performance vocabulary and selection logic it will drive already exist — see `src/loops/` (ACOUSTIC_GUITAR_LOOP_LIBRARY) above.
+- **Full real-time singer mode** (37–39): true pitch/key/melody detection and automatic chord-following accompaniment. "Just Sing" (see above) already does real, live microphone-energy-driven loop selection and boundary-aligned switching — what's missing is pitch tracking, key estimation, and harmonic inference to also drive the *chord* automatically. This is a substantial DSP feature that needs its own design pass; `featureFlags.REALTIME_HARMONY_EXPERIMENTAL` is reserved for it.
+- **Drag-and-drop arrangement timeline** (27–29): the arrangement builder is real and playable but uses per-section dropdown pickers, not drag-and-drop.
+- **Record mode with live vocal + guitar** (34): Export renders the generated guitar performance to WAV; recording the user's own microphone performance alongside it isn't built.
 - **Song library** (36): no songs beyond the built-in beginner progression; needs a content format and a picker UI.
 - **Progress system UI** (46) and **Quick Start / 2-minute tour** (47): the achievement data model exists; no visible progress screen yet.
 - **Full accessibility pass** (54): keyboard navigation and focus states work for the built screens; a full screen-reader labeling and audit pass hasn't been done.
@@ -104,13 +114,24 @@ This is a from-scratch first build of a specification describing a full AI music
 ```
 src/
   types.ts                Shared domain types (kept dependency-free on purpose)
-  state/appStore.ts        Zustand store — discrete state only, see Architecture above
+  state/
+    appStore.ts             Zustand store — onboarding/gesture state, see Architecture above
+    playerStore.ts           Zustand store — loop player's discrete state (queue/favorites/playlists/progression/…)
   content/                 Chord library, help topics (pure data + pure functions)
-  loops/                   ACOUSTIC_GUITAR_LOOP_LIBRARY: pattern notation compiler, 222 loops, LoopSelector
-  audio/                   AudioEngine (Tone.js), microphone check + level meter
+  loops/                   ACOUSTIC_GUITAR_LOOP_LIBRARY: pattern notation compiler, 222 loops, voicing engine, LoopSelector
+  audio/
+    AudioEngine.ts           Synthesized guitar/ukulele/noise/click voices, master volume/mute
+    LoopPlayer.ts             Tone.Transport/Part scheduler: play/pause/loop/seek/metronome/count-in/boundary-aligned swaps
+    scheduling.ts             Pure tick/seconds math (tempo-elastic, meter-aware)
+    eventRendering.ts         Pure "loop event + chord voicing -> what to play" logic
+    renderLoopToWav.ts         Tone.Offline bounce + WAV encoder + download
+    microphone.ts, useMicrophoneCheck.ts   Mic check + level meter
   vision/                  Camera lifecycle, HandTracker (MediaPipe), strum detector, React hooks
-  components/               Shared UI: buttons, StatusBadge, HelpModal, ErrorBoundary, CameraPreview
-  screens/                  One file per onboarding/main-stage screen
+  components/
+    loopPlayer/               Loop browser, transport/chord/visualizer controls, library panel, arrangement builder, Learn mode, camera practice, Just Sing
+    ...                        Shared UI: buttons, StatusBadge, HelpModal, ErrorBoundary, CameraPreview
+  screens/                  One file per onboarding/main-stage/loop-player screen
   lib/                       Error logging, feature flags, device-error translation
 e2e/                        Playwright end-to-end journey tests
+scripts/verify-loop-player.mjs   Manual real-audio verification script (see ACOUSTIC_GUITAR_LOOP_LIBRARY above)
 ```

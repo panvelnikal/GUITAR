@@ -1,5 +1,6 @@
 import { useAppStore } from '../state/appStore';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { SecondaryButton } from '../components/SecondaryButton';
 import { ScreenShell } from '../components/ScreenShell';
 
 export function WelcomeScreen() {
@@ -15,6 +16,7 @@ export function WelcomeScreen() {
         Point your camera at your hand, and AIRBAND will turn your movements into music.
       </p>
       <PrimaryButton onClick={() => setOnboardingStage('camera-check')}>Let's start!</PrimaryButton>
+      <SecondaryButton onClick={() => setOnboardingStage('loop-player')}>🎸 Browse the Loop Library instead</SecondaryButton>
     </ScreenShell>
   );
 }

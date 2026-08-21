@@ -151,6 +151,14 @@ export function MainStageScreen() {
           >
             Change Instrument
           </SecondaryButton>
+          <SecondaryButton
+            onClick={() => {
+              setIsPlaying(false);
+              setOnboardingStage('loop-player');
+            }}
+          >
+            🎸 Open Loop Library
+          </SecondaryButton>
           <div className="flex items-center gap-2">
             <span className="text-sm text-airband-text-muted">Performance:</span>
             {(['auto', 'balanced', 'performance'] as const).map((mode) => (
